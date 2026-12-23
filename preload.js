@@ -239,6 +239,62 @@ try {
   }, { capture: true, passive: false });
 } catch (e) { console.warn('[zoom] failed', e); }
 
+// Google 帳號頁：讓頁面 JS 看到的也是 Firefox（與 main.js 改的請求標頭一致），避免被判定為內嵌瀏覽器
+function spoofFirefox(ua) {
+  try {
+    const nav = Navigator.prototype;
+    const def = (prop, value) =>
+      Object.defineProperty(nav, prop, { get: () => value, configurable: true, enumerable: true });
+    def('userAgent', ua);
+    def('appVersion', '5.0 (Windows)');
+    def('platform', 'Win32');
+    def('vendor', '');
+    def('productSub', '20100101');
+    def('oscpu', 'Windows NT 10.0; Win64; x64');
+    def('buildID', '20181001000000');
+    delete nav.userAgentData; // Firefox 沒有 User-Agent Client Hints
+  } catch (e) {
+    console.warn('[googleLogin] failed', e);
+  }
+}
+
+// Google、X 等登入頁一開頁就送出「conditional」通行金鑰請求（Chrome 會放在帳號欄的自動完成裡），
+// Electron 不支援這種模式，會直接跳出 Windows 安全性對話框要求插入安全金鑰。
+// 這裡讓 conditional 請求永遠等待（像使用者沒選），使用者主動選通行金鑰時仍可正常使用。
+function blockConditionalPasskey() {
+  try {
+    if (window.PublicKeyCredential) {
+      PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
+    }
+    const cc = window.CredentialsContainer && CredentialsContainer.prototype;
+    if (cc) {
+      const origGet = cc.get;
+      cc.get = function (options) {
+        if (options && options.mediation === 'conditional') {
+          return new Promise((_resolve, reject) => {
+            const sig = options.signal;
+            if (sig) sig.addEventListener('abort', () => reject(sig.reason || new DOMException('Aborted', 'AbortError')), { once: true });
+          });
+        }
+        return origGet.apply(this, arguments);
+      };
+    }
+  } catch (e) {
+    console.warn('[passkey] failed', e);
+  }
+}
+if (contextBridge.executeInMainWorld) contextBridge.executeInMainWorld({ func: blockConditionalPasskey });
+else webFrame.executeJavaScript(`(${blockConditionalPasskey.toString()})()`);
+
+if (location.hostname === 'accounts.google.com') {
+  let ua = '';
+  try { ua = ipcRenderer.sendSync('fkg:google-ua'); } catch {}
+  if (ua) {
+    if (contextBridge.executeInMainWorld) contextBridge.executeInMainWorld({ func: spoofFirefox, args: [ua] });
+    else webFrame.executeJavaScript(`(${spoofFirefox.toString()})(${JSON.stringify(ua)})`);
+  }
+}
+
 let gain = 1;
 try { gain = ipcRenderer.sendSync('fkg:get-gain'); } catch {}
 

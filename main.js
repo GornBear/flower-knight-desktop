@@ -77,6 +77,32 @@ function chromeUserAgent(ua) {
   return ua.replace(/\s?Electron\/\S+/, '').replace(/\s?flower-knight-girl-desktop\/\S+/, '');
 }
 
+// Google 登入會擋「內嵌瀏覽器」（看 Sec-CH-UA 品牌、navigator.userAgentData 等），
+// 只改 UA 字串不夠。在 Google 帳號頁偽裝成 Firefox（Firefox 不送 Client Hints，比較不會露餡）。
+// Firefox 版號與 Chrome 大致同步，用內建 Chromium 版號推算，避免版本太舊被當成過時瀏覽器。
+const GOOGLE_LOGIN_HOSTS = ['accounts.google.com'];
+const isGoogleLoginHost = (host) => GOOGLE_LOGIN_HOSTS.includes(host);
+const FIREFOX_VER = (parseInt(process.versions.chrome, 10) || 140) + 2;
+const FIREFOX_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:${FIREFOX_VER}.0) Gecko/20100101 Firefox/${FIREFOX_VER}.0`;
+
+function setupGoogleLoginSpoof(ses) {
+  ses.webRequest.onBeforeSendHeaders(
+    { urls: GOOGLE_LOGIN_HOSTS.map((h) => `https://${h}/*`) },
+    (details, callback) => {
+      const headers = {};
+      for (const [k, v] of Object.entries(details.requestHeaders)) {
+        if (/^sec-ch-ua/i.test(k)) continue; // Firefox 不送 Client Hints
+        headers[k] = v;
+      }
+      for (const k of Object.keys(headers)) if (/^user-agent$/i.test(k)) delete headers[k];
+      headers['User-Agent'] = FIREFOX_UA;
+      callback({ requestHeaders: headers });
+    }
+  );
+}
+// preload 在 Google 帳號頁同步取得要偽裝的 UA
+ipcMain.on('fkg:google-ua', (e) => { e.returnValue = FIREFOX_UA; });
+
 const gamePreferences = {
   partition: PARTITION,
   backgroundThrottling: false, // 關鍵：背景不節流，Page Visibility 維持 visible
@@ -1240,6 +1266,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    // 所有新視窗（含登入彈出視窗的第一個請求）預設就用不含 Electron 的 UA
+    app.userAgentFallback = chromeUserAgent(app.userAgentFallback);
+    setupGoogleLoginSpoof(session.fromPartition(PARTITION));
     // 防止 Windows 把整個程式掛起
     powerSaveBlocker.start('prevent-app-suspension');
     createMainWindow();
