@@ -48,6 +48,8 @@ const DEFAULTS = {
   loginAutofill: true, loginKeepAlive: true, loginNeverAsk: false,
   gameOnly: true,
   regionBypass: false,
+  updateCheckOnStart: true, // 啟動時自動檢查更新
+  updateSkipVersion: '', // 使用者勾選「不再提醒」的版本
 };
 const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
 let state = { ...DEFAULTS };
@@ -637,19 +639,24 @@ function compareVersion(a, b) {
   return 0;
 }
 
+// silent：啟動時的自動檢查。只在有新版、且使用者沒有對該版本勾選「不再提醒」時才跳出視窗，
+// 其他情況（已是最新、沒有網路等）都不打擾。手動檢查則一律顯示結果。
 let checkingUpdate = false;
-async function checkForUpdates() {
+async function checkForUpdates({ silent = false } = {}) {
   if (checkingUpdate) return;
   checkingUpdate = true;
   const cur = app.getVersion();
-  const info = (message, detail, type = 'info') =>
-    dialog.showMessageBox(mainWin, { type, title: '檢查更新', message, detail, buttons: ['確定'], noLink: true });
+  const info = (message, detail, type = 'info') => {
+    if (silent) { console.log('[update]', message, detail); return; }
+    return dialog.showMessageBox(mainWin, { type, title: '檢查更新', message, detail, buttons: ['確定'], noLink: true });
+  };
   try {
     if (!GITHUB_REPO) {
       await info('尚未設定更新來源。', `目前版本：${cur}`);
       return;
     }
-    const res = await net.fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+    const api = DEV.updateApi || `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+    const res = await net.fetch(api, {
       headers: { Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(10000),
     });
@@ -660,17 +667,28 @@ async function checkForUpdates() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const rel = await res.json();
     const latest = String(rel.tag_name || rel.name || '').replace(/^v/i, '');
-    if (latest && compareVersion(latest, cur) > 0) {
-      const { response } = await dialog.showMessageBox(mainWin, {
-        type: 'info', title: '檢查更新',
-        message: `有新版本 ${latest} 可以下載。`,
-        detail: `目前版本：${cur}`,
-        buttons: ['前往下載頁面', '稍後'], defaultId: 0, cancelId: 1, noLink: true,
-      });
-      if (response === 0) shell.openExternal(rel.html_url || `${GITHUB_URL}/releases/latest`);
-    } else {
+    if (!latest || compareVersion(latest, cur) <= 0) {
       await info('已經是最新版本。', `目前版本：${cur}`);
+      return;
     }
+    if (silent && state.updateSkipVersion === latest) {
+      console.log('[update] skipped by user:', latest);
+      return;
+    }
+    if (!mainWin || mainWin.isDestroyed()) return;
+    const ans = DEV.updateAnswer || await dialog.showMessageBox(mainWin, {
+      type: 'info', title: '有新版本',
+      message: `有新版本 ${latest} 可以下載。`,
+      detail: `目前版本：${cur}\n\n可以繼續使用目前的版本，想更新時再到下載頁面下載即可。`,
+      buttons: ['前往下載頁面', '稍後'], defaultId: 0, cancelId: 1, noLink: true,
+      checkboxLabel: '不再提醒這個版本',
+      checkboxChecked: state.updateSkipVersion === latest,
+    });
+    console.log('[update] new version', latest, 'answer', JSON.stringify(ans));
+    // 勾選 → 記住這個版本，啟動時不再提醒；之後有更新的版本才會再提醒
+    const skip = ans.checkboxChecked ? latest : (state.updateSkipVersion === latest ? '' : state.updateSkipVersion);
+    if (skip !== state.updateSkipVersion) { state.updateSkipVersion = skip; saveState(); }
+    if (ans.response === 0 && !DEV.updateAnswer) shell.openExternal(rel.html_url || `${GITHUB_URL}/releases/latest`);
   } catch (e) {
     await info('無法檢查更新。', `請確認網路連線後再試一次。\n\n${e.message}`, 'warning');
   } finally {
@@ -1101,6 +1119,10 @@ function buildMenu() {
           click: () => shell.openExternal(GITHUB_URL),
         },
         { label: '檢查更新…', click: () => checkForUpdates() },
+        {
+          label: '啟動時自動檢查更新', type: 'checkbox', checked: state.updateCheckOnStart,
+          click: (mi) => { state.updateCheckOnStart = mi.checked; saveState(); },
+        },
         { type: 'separator' },
         { label: `版本 ${app.getVersion()}`, enabled: false },
       ],
@@ -1223,6 +1245,10 @@ if (!app.requestSingleInstanceLock()) {
     createMainWindow();
     // 先在背景準備 wiki 頁名索引（過期才下載），按 wiki 按鈕時就不用等
     setTimeout(() => getWikiIndex().catch(() => {}), 15000);
+    // 啟動後稍等一下再檢查更新，不和遊戲載入搶網路
+    if (state.updateCheckOnStart && GITHUB_REPO) {
+      setTimeout(() => checkForUpdates({ silent: true }), DEV.updateDelay ?? 10000);
+    }
   });
 
   app.on('window-all-closed', () => app.quit());
