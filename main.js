@@ -131,6 +131,7 @@ function setupGameContents(wc) {
   });
   wc.on('did-create-window', (child) => setupGameContents(child.webContents));
   wc.on('did-navigate', (_e, url) => onLoginNavigate(wc, url));
+  wc.on('did-navigate', (_e, url) => onThirdPartyNavigate(url));
   wc.on('did-navigate', (_e, url) => onRegionNavigate(wc, url));
   wc.on('context-menu', (_e, params) => showContextMenu(wc, params));
 }
@@ -845,6 +846,61 @@ async function onLoginNavigate(wc, url) {
   }
 }
 
+// ---- DMM 登入後清除第三方登入網站（Google、X 等）的 Cookie ----
+// 用 Google / X 登入 DMM 時，這些網站的登入 Cookie 會留在本機；DMM 登入完成後就用不到了，
+// 為了降低 Cookie 外洩的風險，回到 DMM 一般頁面時（代表登入流程已結束）以及每次啟動時清掉。
+// DMM 本身的 Cookie 不受影響；代價是下次用 Google / X 登入 DMM 時要重新輸入帳密。
+const THIRD_PARTY_LOGIN_DOMAINS = [
+  /(^|\.)google\.[a-z.]+$/, /(^|\.)youtube\.com$/,
+  /(^|\.)x\.com$/, /(^|\.)twitter\.com$/,
+  /(^|\.)apple\.com$/, /(^|\.)icloud\.com$/,
+  /(^|\.)facebook\.com$/, /(^|\.)line\.me$/, /(^|\.)yahoo\.co\.jp$/,
+];
+const THIRD_PARTY_LOGIN_ORIGINS = [
+  'https://accounts.google.com', 'https://x.com', 'https://twitter.com', 'https://api.x.com',
+  'https://appleid.apple.com', 'https://www.facebook.com', 'https://access.line.me', 'https://login.yahoo.co.jp',
+];
+const isThirdPartyLoginHost = (host) => THIRD_PARTY_LOGIN_DOMAINS.some((re) => re.test(host));
+const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
+// DMM 一般頁面（不是 accounts.* 登入相關頁面）
+const isDmmContentHost = (host) =>
+  /(^|\.)dmm\.(co\.jp|com)$/.test(host) && !/^accounts\./.test(host);
+
+let thirdPartyVisited = false;
+let clearingThirdParty = null;
+
+function clearThirdPartyLogin(reason) {
+  if (clearingThirdParty) return clearingThirdParty;
+  clearingThirdParty = (async () => {
+    const ses = session.fromPartition(PARTITION);
+    let removed = 0;
+    for (const c of await ses.cookies.get({})) {
+      const domain = (c.domain || '').replace(/^\./, '');
+      if (!isThirdPartyLoginHost(domain)) continue;
+      const url = `${c.secure ? 'https' : 'http'}://${domain}${c.path || '/'}`;
+      try { await ses.cookies.remove(url, c.name); removed++; } catch {}
+    }
+    for (const origin of THIRD_PARTY_LOGIN_ORIGINS) {
+      await ses.clearStorageData({
+        origin,
+        storages: ['localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'websql', 'filesystem'],
+      }).catch(() => {});
+    }
+    await ses.cookies.flushStore().catch(() => {});
+    if (removed) console.log(`[thirdPartyLogin] ${reason}: removed ${removed} cookies`);
+  })().finally(() => { clearingThirdParty = null; });
+  return clearingThirdParty;
+}
+
+function onThirdPartyNavigate(url) {
+  const host = hostOf(url);
+  if (isThirdPartyLoginHost(host)) { thirdPartyVisited = true; return; }
+  if (thirdPartyVisited && isDmmContentHost(host)) {
+    thirdPartyVisited = false;
+    clearThirdPartyLogin('after DMM login');
+  }
+}
+
 // ---- 繞過 DMM 鎖區（海外使用者用，預設關閉）----
 // 被導到鎖區頁時，把 dmm.co.jp 的 ckcy_remedied_check Cookie 改成 DMM 視為「已通過地區檢查」的值，
 // 再回到遊戲頁。只改 Cookie，不改 IP；DMM 隨時可能更改這個機制。
@@ -1269,6 +1325,8 @@ if (!app.requestSingleInstanceLock()) {
     // 所有新視窗（含登入彈出視窗的第一個請求）預設就用不含 Electron 的 UA
     app.userAgentFallback = chromeUserAgent(app.userAgentFallback);
     setupGoogleLoginSpoof(session.fromPartition(PARTITION));
+    // 上次可能在第三方登入途中關掉程式，或是更新前就留下的 Cookie：啟動時先清掉
+    clearThirdPartyLogin('startup');
     // 防止 Windows 把整個程式掛起
     powerSaveBlocker.start('prevent-app-suspension');
     createMainWindow();
