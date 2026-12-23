@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.claude/
+*.lnk
+*.log
+Thumbs.db
+desktop.ini
+
+# 只留在本機、不上傳的檔案
+/DMM改cookie插for MV3/
+/start-debug.vbs
+/icon/*.old.*
+/點選start.vbs開始.txt

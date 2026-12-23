@@ -1,0 +1,107 @@
+# Flower Knight Girl Desktop
+
+フラワーナイトガール（DMM 版 `flower-x`）的獨立桌面視窗，以 Electron 製作。
+
+在瀏覽器裡玩的時候，只要切到別的分頁、把視窗縮小或被其他視窗蓋住，遊戲就會被降速甚至停住。這個程式把遊戲放進專用視窗，並關掉 Chromium 的背景節流，**一邊看其他網頁、一邊掛著遊戲也不會凍結**。
+
+## 主要功能
+
+### 🖥️ 使用其他網頁時不會凍結畫面
+
+瀏覽器為了省電，會對「看不到」的分頁降低計時器頻率、停止繪製；Windows 的視窗遮蔽偵測也會讓被蓋住的視窗停止繪圖。對需要持續運作的遊戲來說，結果就是戰鬥卡住、BGM 中斷、切回來時畫面凍結。
+
+本程式把這些機制全部關掉：
+
+- 遊戲視窗設定 `backgroundThrottling: false`，Page Visibility 一直維持 `visible`，遊戲不會察覺自己在背景。
+- 啟動參數 `disable-renderer-backgrounding`、`disable-background-timer-throttling`、`disable-backgrounding-occluded-windows`，並停用 `CalculateNativeWinOcclusion`、`IntensiveWakeUpThrottling`。
+- 視窗**被其他視窗蓋住、最小化**時，遊戲仍持續運作與繪製，可以放心切去瀏覽器查資料、看影片。
+- 顯示卡忙碌（例如同時開其他遊戲）導致 GPU 程序重啟時，不會被降級成軟體繪製或被封鎖 WebGL，畫面通常會自行恢復。
+- 遊戲本身出錯造成黑畫面或畫面停住時，工具列會出現橘色提示「遊戲畫面已停止，請按 F5 重新整理」，點一下即可恢復。
+
+### 📖 一鍵查詢 wiki
+
+在遊戲中按工具列的 **wiki** 按鈕或 **Ctrl+I**，會用預設瀏覽器開啟「フラワーナイトガール攻略まとめwiki」：
+
+- 在**角色詳細資料頁、圖鑑頁、角色列表**（右側顯示的角色）時，直接開啟**該角色的圖鑑頁**。
+- **服裝版本也會對應**，例如 `アサガオ(クリスマス)`、`サボテン（フォスの花嫁）`。
+- wiki 頁名的全形／半形括號不一致，程式會從 wiki 的「図鑑」頁自動建立頁名索引（快取 7 天），比對時把全形／半形、空白視為相同；遇到新角色找不到時會自動重新下載索引。
+- 不在上述畫面時開啟 wiki 首頁。
+
+### 🌏 改 Cookie 繞過 DMM 鎖區（海外使用者用）
+
+在日本以外地區連線時，DMM 會把頁面導到 `special.fanza.jp/not-available-in-your-region` 鎖區頁。
+
+開啟選單 **登入 → 繞過 DMM 鎖區（海外使用者用）** 後，一旦被導到鎖區頁，程式會：
+
+1. 把 `.dmm.co.jp` 的 `ckcy_remedied_check` Cookie 改成 DMM 視為「已通過地區檢查」的值（有效 30 天），並立即寫入硬碟。
+2. 自動回到遊戲頁。
+
+不需要另外安裝瀏覽器擴充功能，功能已內建在程式中。
+
+為避免無限迴圈，改完 Cookie 後 60 秒內又被擋下時，會停止重試並跳出提示，代表 DMM 可能已更改檢查方式。
+
+> [!WARNING]
+> - 此功能**預設關閉**，在日本境內不需要開啟。
+> - 只改 Cookie、不改 IP，只處理網頁層的鎖區，不保證遊戲伺服器不會另外阻擋。
+> - 繞過地區限制可能違反 DMM 的使用條款，帳號有被處置的風險，請自行判斷。
+
+## 其他功能
+
+- **只顯示遊戲區域**（預設開啟，Ctrl+G）：隱藏 DMM 頁首、廣告、TIPS，遊戲自動縮放填滿視窗；Ctrl+1 把視窗調整成遊戲原始大小。
+- **上方工具列**：回首頁、重新整理、靜音、獨立音量條、wiki、視窗置頂。
+- **記住 DMM 帳密**並在登入頁自動填入（以 Windows 帳戶加密存放在本機）。
+- **右鍵選單**：複製／另存圖片、複製／另存遊戲畫面截圖（只截遊戲區塊）、上一頁／下一頁等。
+- **檢查更新**：選單「關於 → 檢查更新…」比對本 repo 的最新 Release。
+
+## 快捷鍵
+
+| 按鍵 | 功能 |
+| --- | --- |
+| F5 / Ctrl+F5 | 重新整理 / 強制重新整理 |
+| Ctrl+I | 查詢 wiki |
+| Ctrl+G | 只顯示遊戲區域 |
+| Ctrl+1 | 視窗調整為遊戲原始大小 |
+| Ctrl+↑ / Ctrl+↓ | 音量 ±5% |
+| Ctrl+M | 靜音 |
+| Ctrl+T | 視窗置頂 |
+| Ctrl+B | 顯示／隱藏工具列 |
+| Ctrl+滾輪、Ctrl+= / Ctrl+- / Ctrl+0 | 縮放 / 回到 100% |
+| F11 / F12 | 全螢幕 / 開發者工具 |
+
+## 安裝與使用
+
+### 使用打包好的版本
+
+1. 從 [Releases](https://github.com/GornBear/flower-knight-desktop/releases) 下載壓縮檔，解壓縮到固定的位置。
+2. 雙擊 `Flower Knight Girl.exe`，第一次開啟時在視窗中登入 DMM。
+3.（選用）雙擊 `建立桌面捷徑.vbs` 在桌面建立捷徑。
+
+第一次執行時 Windows 可能跳出 SmartScreen 警告（程式沒有數位簽章），請按「其他資訊 → 仍要執行」。
+
+### 從原始碼執行
+
+需要 [Node.js](https://nodejs.org/)。
+
+```powershell
+npm install
+npm start
+```
+
+或在安裝完相依套件後雙擊 `start.vbs`（不會出現主控台視窗）。
+
+### 打包
+
+```powershell
+npm run pack
+```
+
+產出 `dist/Flower Knight Girl Desktop/`；若有安裝 WinRAR，會另外壓成 `dist/Flower Knight Girl Desktop.rar`。
+
+## 資料存放位置
+
+登入狀態、設定、加密的帳密、wiki 頁名索引、錯誤記錄（`error-log.txt`）都存在 `%APPDATA%\flower-knight-girl-desktop`。
+
+## 注意事項
+
+- DMM 同一帳號在不同地方（Chrome、DMM GAME PLAYER、本程式、其他電腦）登入時，會把先前的位置登出，這是 DMM 伺服器的規則。
+- 本專案為非官方的個人工具，與 DMM、フラワーナイトガール官方無關。
