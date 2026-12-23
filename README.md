@@ -73,7 +73,7 @@
 ### 使用打包好的版本
 
 1. 從 [Releases](https://github.com/GornBear/flower-knight-desktop/releases) 下載壓縮檔，解壓縮到固定的位置。
-2. 雙擊 `Flower Knight Girl.exe`，第一次開啟時在視窗中登入 DMM。
+2. 雙擊 `Flower Knight Girl.exe`，第一次開啟時在視窗中登入 DMM（**建議用 DMM 帳號密碼登入**，原因見[登入方式](#登入方式)）。
 3.（選用）雙擊 `建立桌面捷徑.vbs` 在桌面建立捷徑。
 
 第一次執行時 Windows 可能跳出 SmartScreen 警告（程式沒有數位簽章），請按「其他資訊 → 仍要執行」。
@@ -96,6 +96,38 @@ npm run pack
 ```
 
 產出 `dist/Flower Knight Girl Desktop/`；若有安裝 WinRAR，會另外壓成 `dist/Flower Knight Girl Desktop.rar`。
+
+## 登入方式
+
+> [!TIP]
+> **建議使用 DMM 帳號（email）＋密碼登入**，並保持勾選「ログインしたままにする」（保持登入）。這樣關掉程式再開也會維持登入狀態（約一年），程式也能記住帳密並自動填入。
+
+### 用 Google / X / LINE 登入：每次重開都要重新登入
+
+程式支援用 Google、X（Twitter）、LINE 帳號登入 DMM，但**關掉程式後登入狀態不會保留**，下次開啟會回到 DMM 登入頁，需要重新登入一次。原因如下：
+
+1. **DMM 不給社群帳號登入「保持登入」。** 登入頁的「ログインしたままにする」只屬於帳號密碼表單；用 Google 等社群帳號登入時，DMM 給的登入 Cookie（`login_session_id`、`INT_SESID`）是關掉瀏覽器就失效的工作階段 Cookie。在程式端延長這些 Cookie 也沒用，重開後 DMM 伺服器會直接刪掉整組登入資料。從 Chrome 搬 Cookie 過來也是一樣的結果。
+2. **為了安全，程式會清除 Google / X 等網站的 Cookie。** Google 的登入 Cookie 等於**整個 Google 帳號**（Gmail、雲端硬碟、相簿…）的通行證，外洩時不需要密碼和兩步驟驗證就能登入。DMM 登入完成後就用不到它，所以程式會在回到 DMM 頁面時、以及每次啟動時，自動清除 Google、X、Apple、Facebook、LINE、Yahoo 的 Cookie 與登入資料（DMM 本身的 Cookie 不受影響）。
+
+結果就是：每次重開程式，DMM 都會要你重新登入；而 Google 的 Cookie 已被清除，所以也要重新輸入 Google 帳密（可能還要兩步驟驗證）。
+
+> 在 Chrome 裡感覺不到這個問題，是因為 Chrome 會一直留著 Google 的登入 Cookie（DMM 導過去就自動通過），或開啟了「繼續瀏覽上次的網頁」把工作階段 Cookie 一起還原。
+
+### 改用 DMM 帳號密碼登入
+
+如果你的 DMM 帳號原本只用 Google / X 登入、沒有設過密碼：
+
+1. 在 DMM 登入頁點忘記密碼的連結（パスワード再設定），輸入 DMM 帳號註冊的 email（通常就是你 Google 帳號的 email）。
+2. 依照收到的信件設定一組 DMM 密碼。
+3. 回到程式，用 email＋密碼登入，並保持勾選「ログインしたままにする」。程式會詢問是否記住帳密（以 Windows 帳戶加密存放在本機），之後登入頁會自動填入。
+
+設定密碼後，原本的 Google / X 登入仍可繼續使用，不影響帳號綁定。改用帳號密碼後，本機只會留下 DMM 的登入資料，就算外洩，影響也只限於 DMM 帳號，不會牽連 Google 帳號。
+
+### 為了讓 Google 登入能用而做的處理
+
+Google 會擋下內嵌在應用程式中的瀏覽器（顯示「目前無法登入帳戶 / 這個瀏覽器或應用程式可能有安全疑慮」）。程式只在 `accounts.google.com` 上偽裝成 Firefox（User-Agent、移除 `Sec-CH-UA` 標頭、隱藏 `navigator.userAgentData`）來通過這項檢查；Google 日後若更改偵測方式，Google 登入可能再次失效，這也是建議改用 DMM 帳號密碼的原因之一。
+
+另外，Google、X 等登入頁一開啟就會自動要求通行金鑰（passkey），在 Electron 中會變成跳出「Windows 安全性：請將安全性金鑰插入 USB 連接埠」。程式會擋下這個自動要求；若你要用通行金鑰登入，在登入頁主動選擇即可。
 
 ## 資料存放位置
 
