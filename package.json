@@ -2,6 +2,7 @@
   "name": "flower-knight-girl-desktop",
   "version": "1.1.2",
   "description": "Standalone window for DMM flower-x that keeps running and rendering in the background",
+  "license": "MIT",
   "main": "main.js",
   "private": true,
   "scripts": {
