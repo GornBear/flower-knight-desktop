@@ -54,7 +54,7 @@ git add package.json package-lock.json
 git commit -m "版本 1.1.4"
 ```
 
-`--no-git-tag-version` 讓 npm 只改版本號，tag 留到第 6 步再打。
+`--no-git-tag-version` 讓 npm 只改版本號，tag 留到第 5 步再打。
 
 ### 4. 打包
 
@@ -65,17 +65,9 @@ npm run pack
 完成後會產生：
 
 - `dist\Flower Knight Girl Desktop\`：可攜式程式資料夾，可以先雙擊裡面的 `Flower Knight Girl.exe` 試跑一下
-- `dist\Flower Knight Girl Desktop.rar`：要上傳的壓縮檔
+- `dist\Flower-Knight-Girl-Desktop-v1.1.4.rar`：要上傳的壓縮檔。檔名會自動帶上 `package.json` 的版本號，並用連字號代替空格（GitHub 會把附檔名裡的空格換成點）
 
-### 5. 把 rar 改成發佈用的檔名
-
-GitHub 會把附檔檔名裡的空格換成點，所以改成連字號並加上版本號：
-
-```powershell
-Copy-Item "dist\Flower Knight Girl Desktop.rar" "dist\Flower-Knight-Girl-Desktop-v1.1.4.rar"
-```
-
-### 6. 推送 commit 與 tag
+### 5. 推送 commit 與 tag
 
 ```powershell
 git push
@@ -83,7 +75,7 @@ git tag v1.1.4
 git push origin v1.1.4
 ```
 
-### 7. 撰寫 Release 說明
+### 6. 撰寫 Release 說明
 
 在 `dist\release-notes.md` 寫好說明（`dist\` 不會被加入 git）。照之前的格式，分成「這次的變更」和「更新方式」兩段：
 
@@ -103,15 +95,15 @@ git push origin v1.1.4
 
 新增功能時把「修正」換成「新功能」；兩種都有就各寫一段。
 
-### 8. 建立 Release 並上傳 rar
+### 7. 建立 Release 並上傳 rar
 
 ```powershell
 gh release create v1.1.4 "dist\Flower-Knight-Girl-Desktop-v1.1.4.rar" --verify-tag --title "v1.1.4" --notes-file "dist\release-notes.md"
 ```
 
-`--verify-tag` 會先確認第 6 步的 tag 已經在 GitHub 上，避免 GitHub 自己從別的 commit 建 tag。rar 約 120 MB，上傳要等一下。
+`--verify-tag` 會先確認第 5 步的 tag 已經在 GitHub 上，避免 GitHub 自己從別的 commit 建 tag。rar 約 120 MB，上傳要等一下。
 
-### 9. 確認
+### 8. 確認
 
 ```powershell
 gh release view v1.1.4

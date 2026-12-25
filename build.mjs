@@ -1,13 +1,16 @@
 // 打包成可攜式 Windows 程式並壓成 rar：node build.mjs  （或 npm run pack）
 // 產出：dist/Flower Knight Girl Desktop/Flower Knight Girl.exe
-//       dist/Flower Knight Girl Desktop.rar（需要安裝 WinRAR）
+//       dist/Flower-Knight-Girl-Desktop-v<版本>.rar（需要安裝 WinRAR；檔名即 GitHub Release 的附檔名）
 import { packager } from '@electron/packager';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const APP_NAME = 'Flower Knight Girl'; // exe 名稱
-const DIST_NAME = 'Flower Knight Girl Desktop'; // 輸出資料夾與 rar 名稱
+const DIST_NAME = 'Flower Knight Girl Desktop'; // 輸出資料夾名稱（也是 rar 內最上層的資料夾）
+const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+// GitHub 會把附檔名裡的空格換成點，所以 rar 檔名用連字號並加上版本號
+const RAR_NAME = `${DIST_NAME.replace(/ /g, '-')}-v${version}.rar`;
 
 const [built] = await packager({
   dir: '.',
@@ -58,7 +61,7 @@ const rar = ['C:\\Program Files\\WinRAR\\Rar.exe', 'C:\\Program Files (x86)\\Win
 if (!rar) {
   console.log('找不到 WinRAR，略過壓縮。');
 } else {
-  const rarFile = path.join('dist', `${DIST_NAME}.rar`);
+  const rarFile = path.join('dist', RAR_NAME);
   fs.rmSync(rarFile, { force: true });
   // -ep1：壓縮檔內最上層就是「Flower Knight Girl Desktop」資料夾；-m5 最佳壓縮；-md128m 大字典
   execFileSync(rar, ['a', '-r', '-ep1', '-m5', '-md128m', '-idq', rarFile, appDir], { stdio: 'inherit' });
