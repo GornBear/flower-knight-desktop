@@ -510,18 +510,23 @@ async function captureAt(wc, x, y) {
 // place = null：不移動遊戲元素（最內層 canvas 保持原位，讓遊戲疊在上面的輸入框維持對齊）
 // outer = true（最外層的 DMM 頁面）：開啟中的 <dialog>（購買華靈石的「購入確認」等）照常顯示在遊戲上方，
 // 內部元素沿用網頁自己的顯示狀態；關閉後 open 屬性消失，自動恢復只有遊戲
-function gameOnlyCss(place, { inner = false, outer = false } = {}) {
+// showAll = true（遊戲所在的最內層 frame，且外面還有 iframe）：不隱藏任何元素。
+//   遊戲的公告內文、活動說明圖等是疊在 canvas 上的 HTML 元素（不在 canvas 容器裡），隱藏會只剩外框；
+//   canvas 以外的頁面內容改由上一層的 clip（clip-path 裁掉 iframe 左上多出的部分）擋掉
+function gameOnlyCss(place, { inner = false, outer = false, showAll = false, clip = null } = {}) {
   const keepDialog = outer ? ':not(dialog[open]):not(dialog[open] *)' : '';
-  return `
-html, body { overflow: hidden !important; background: #000 !important; }
-body *:not([data-fkg-game]):not([data-fkg-game] *)${keepDialog} { visibility: hidden !important; }
+  const hide = showAll ? '' : `body *:not([data-fkg-game]):not([data-fkg-game] *)${keepDialog} { visibility: hidden !important; }
 ${outer ? 'dialog[open] { visibility: visible; }\n' : ''}${inner ? `/* 遊戲的文字輸入框是疊在 canvas 上的 HTML 元素：隱藏會無法取得焦點、無法輸入 */
 body :is(input, textarea, select, [contenteditable]):not([type=hidden]) { visibility: visible !important; }
-` : ''}[data-fkg-game] { visibility: visible !important; }
+` : ''}`;
+  return `
+html, body { overflow: hidden !important; background: #000 !important; }
+${hide}[data-fkg-game] { visibility: visible !important; }
 ${place ? `[data-fkg-game] {
   position: fixed !important; left: ${place.l}px !important; top: ${place.t}px !important;
   width: ${place.w}px !important; height: ${place.h}px !important; margin: 0 !important;
 }` : ''}
+${clip ? `[data-fkg-game] { clip-path: inset(${clip.t}px 0 0 ${clip.l}px) !important; }` : ''}
 iframe[data-fkg-game], frame[data-fkg-game] { border: 0 !important; padding: 0 !important; }`;
 }
 const SET_STYLE = (css) => `(() => {
@@ -568,17 +573,29 @@ async function applyGameOnly() {
     };
     await Promise.all(levels.map(({ frame, r }, i) =>
       execIn(frame, `(${markFrame})(${r.n})`)
-        .then(() => execIn(frame, SET_STYLE(gameOnlyCss(placeOf(i), { inner: i === n - 1, outer: i === 0 }))))
+        .then(() => execIn(frame, SET_STYLE(gameOnlyCss(placeOf(i), {
+          inner: i === n - 1, outer: i === 0,
+          showAll: n > 1 && i === n - 1,
+          clip: n > 1 && i === n - 2 ? { l: ox, t: oy } : null,
+        }))))
         .catch(() => {})
     ));
   } finally {
     gameOnlyBusy = false;
   }
 }
+// DMM 的 osapi 頁面每次收到遊戲的訊息（getHost 等 API 呼叫）都會 adjustHeight()，依目前版面自動重算外框高度。
+// 只顯示遊戲區域時遊戲 iframe 是 position: fixed（不佔版面），算出來的高度偏小；
+// 回到整頁模式後要重算一次，否則外框維持錯的高度，遊戲底部和下方的公告/橫幅會被切掉
+const REFIT_HEIGHT = `(() => {
+  try { if (window.gadgets && gadgets.window && gadgets.window.adjustHeight) gadgets.window.adjustHeight(); } catch {}
+})()`;
 async function clearGameOnly() {
   if (!game || game.isDestroyed()) return;
-  await Promise.all(game.mainFrame.framesInSubtree.map((f) => execIn(f, CLEAR_STYLE).catch(() => {})));
+  const frames = game.mainFrame.framesInSubtree;
+  await Promise.all(frames.map((f) => execIn(f, CLEAR_STYLE).catch(() => {})));
   game.setZoomLevel(0);
+  await Promise.all(frames.map((f) => execIn(f, REFIT_HEIGHT).catch(() => {})));
 }
 function setGameOnly(b) {
   state.gameOnly = !!b;
