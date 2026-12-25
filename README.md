@@ -97,6 +97,8 @@ npm run pack
 
 產出 `dist/Flower Knight Girl Desktop/`；若有安裝 WinRAR，會另外壓成 `dist/Flower Knight Girl Desktop.rar`。
 
+推送修改與發佈新 Release 的完整步驟請看 [RELEASING.md](RELEASING.md)。
+
 ## 登入方式
 
 > [!TIP]
